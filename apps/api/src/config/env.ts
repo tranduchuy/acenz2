@@ -1,12 +1,35 @@
 import { z } from "zod";
 
-const EnvSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  API_PORT: z.coerce.number().int().positive().default(3000),
-  JWT_SECRET: z.string().min(32, "must be at least 32 characters"),
-  JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(3600),
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-});
+const EnvSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1),
+    API_PORT: z.coerce.number().int().positive().default(3000),
+    JWT_SECRET: z.string().min(32, "must be at least 32 characters"),
+    JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(3600),
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** Resend API key. Empty in development/test: the reset link is printed to the console instead. */
+    RESEND_API_KEY: z.string().default(""),
+    /** Sender, e.g. `ACENZ <no-reply@acenz.vn>`. */
+    EMAIL_FROM: z.string().default(""),
+    /** Base URL of the web app, used in emailed links. A trailing slash is removed. */
+    WEB_APP_URL: z
+      .url()
+      .default("http://localhost:5173")
+      .transform((url) => url.replace(/\/+$/, "")),
+  })
+  .superRefine((env, ctx) => {
+    const production = env.NODE_ENV === "production";
+    if (production && !env.RESEND_API_KEY) {
+      ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "required in production" });
+    }
+    if ((production || env.RESEND_API_KEY) && !env.EMAIL_FROM) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMAIL_FROM"],
+        message: "required when sending email",
+      });
+    }
+  });
 
 export type Env = z.infer<typeof EnvSchema>;
 

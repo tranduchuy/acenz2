@@ -8,8 +8,23 @@ const BASE = {
 
 describe("loadEnv", () => {
   it("loadEnv parses valid env", () => {
-    const env = loadEnv({ ...BASE, API_PORT: "4000", JWT_EXPIRES_IN_SECONDS: "60", NODE_ENV: "production" });
-    expect(env).toEqual({ ...BASE, API_PORT: 4000, JWT_EXPIRES_IN_SECONDS: 60, NODE_ENV: "production" });
+    const env = loadEnv({
+      ...BASE,
+      API_PORT: "4000",
+      JWT_EXPIRES_IN_SECONDS: "60",
+      NODE_ENV: "production",
+      RESEND_API_KEY: "re_test",
+      EMAIL_FROM: "ACENZ <no-reply@acenz.test>",
+    });
+    expect(env).toEqual({
+      ...BASE,
+      API_PORT: 4000,
+      JWT_EXPIRES_IN_SECONDS: 60,
+      NODE_ENV: "production",
+      RESEND_API_KEY: "re_test",
+      EMAIL_FROM: "ACENZ <no-reply@acenz.test>",
+      WEB_APP_URL: "http://localhost:5173",
+    });
   });
 
   it("loadEnv applies defaults", () => {
@@ -26,5 +41,34 @@ describe("loadEnv", () => {
 
   it("loadEnv rejects a short JWT_SECRET", () => {
     expect(() => loadEnv({ ...BASE, JWT_SECRET: "short" })).toThrow(/JWT_SECRET/);
+  });
+
+  it("loadEnv defaults the email settings", () => {
+    const env = loadEnv(BASE);
+    expect(env.RESEND_API_KEY).toBe("");
+    expect(env.EMAIL_FROM).toBe("");
+    expect(env.WEB_APP_URL).toBe("http://localhost:5173");
+  });
+
+  it("loadEnv removes a trailing slash from WEB_APP_URL", () => {
+    expect(loadEnv({ ...BASE, WEB_APP_URL: "https://app.acenz.test/" }).WEB_APP_URL).toBe(
+      "https://app.acenz.test",
+    );
+  });
+
+  it("loadEnv requires RESEND_API_KEY and EMAIL_FROM in production", () => {
+    expect(() => loadEnv({ ...BASE, NODE_ENV: "production" })).toThrow(/RESEND_API_KEY/);
+    expect(() => loadEnv({ ...BASE, NODE_ENV: "production", RESEND_API_KEY: "re_x" })).toThrow(
+      /EMAIL_FROM/,
+    );
+  });
+
+  it("loadEnv lets development and test run without a Resend key", () => {
+    expect(loadEnv({ ...BASE, NODE_ENV: "test" }).RESEND_API_KEY).toBe("");
+    expect(loadEnv({ ...BASE, NODE_ENV: "development" }).RESEND_API_KEY).toBe("");
+  });
+
+  it("loadEnv asks for EMAIL_FROM as soon as a key is set", () => {
+    expect(() => loadEnv({ ...BASE, RESEND_API_KEY: "re_x" })).toThrow(/EMAIL_FROM/);
   });
 });
