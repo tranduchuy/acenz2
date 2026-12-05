@@ -41,11 +41,13 @@ Triggered by a Story key plus a request for tasks or sub-tasks ("tách AZ-209 th
    - If its acceptance criteria are not numbered, number them `AC1…ACn` in the order they appear. Number the rows of its error table(s) `E1…En`, continuing across tables.
    - If the Story itself breaks the Story split rules (for example more than 5 ACs), say so in the overview, but do not split the Story unless asked. Still write the Subtasks.
 2. **Read the codebase** for what the Story touches: the repo `CLAUDE.md`, `apps/api/README.md` (Architecture) for API work, `docs/design-system.md` for UI work, and the existing code nearest to the feature. Find what already exists (DTOs, error codes, tables, components) so Subtasks reuse it instead of re-creating it.
-3. **Move technical content out of the Story.** Older Stories may contain technical detail (table names, hashing, transactions, endpoints). Carry each of those facts into the Subtask it belongs to. Do not drop any. Do not rewrite the Story unless asked.
+3. **Move technical content out of the Story.** Older Stories may contain technical detail (table names, hashing, transactions, endpoints). Carry each of those facts into the Subtask it belongs to. Do not drop any. If a fact conflicts with the codebase, carry it as an Open Question in that Subtask; do not silently change it. Do not rewrite the Story unless asked.
 4. **Output an overview first:**
    - A table of Subtasks in build order: `# | Summary | Layer | Blocked by`.
    - **Codebase findings** (chat only, not filed): what already exists and what is missing, with file paths if useful. This is the place for paths; the Subtasks name things, not files.
-   - An **AC coverage table**: every Story AC and error row → the Subtask(s) that cover it. Mark any AC that no Subtask covers as **Not covered** and say why (for example "design approval, done via `ticket-to-design`, not code"). Never leave an AC out of the table.
+   - An **AC coverage table**: every Story AC and error row → the Subtask(s) that cover it. Mark any AC that no Subtask covers as **Not covered** and say why (for example "design approval, not code"). Never leave an AC out of the table.
+   - **Technical facts carried** (only if the Story had any): each technical fact found in the Story → the Subtask that now holds it.
+   - **Design status:** if the Story adds or changes UI and has no Design and Approval section or no approved design link, say so, and put "design approved on the parent Story" in `Depends on` of every web or UI-package Subtask.
 5. **Write each Subtask** in full with the Subtask template.
 6. **Deliver as a draft in chat.** See "Filing in Jira".
 
@@ -66,7 +68,7 @@ Each Subtask is worth one PR. Do not make a Subtask that only adds shared DTOs o
 
 When splitting:
 
-- Each ticket stands alone: its own Summary, Context, and criteria. Don't write "see ticket 1".
+- Each ticket stands alone: its own Summary, Context (Story) or Technical Goal (Subtask/Task), and criteria. Don't write "see ticket 1".
 - For any split, output a short overview first (Summary, 1–3 sentence goal, a table of children with order and dependencies), then each child in full.
 
 ## Writing style (every section)
@@ -75,7 +77,7 @@ When splitting:
 - Define project or domain terms the first time you use them, or link to where they are defined.
 - Concrete over abstract: name the screen, the message, the rule (Story); the endpoint, field, error code (Subtask).
 - No section longer than about 6 bullets or 4 sentences. Longer is a split signal. Exception: `Layers & Contract` has one bullet per layer, however many layers there are.
-- Never invent facts (endpoints, field names, numbers). If unknown, put it under **Assumptions** or **Open Questions** in Context.
+- Never invent facts (endpoints, field names, numbers). If unknown, put it under **Assumptions** or **Open Questions**.
 
 ## Format
 
@@ -110,6 +112,9 @@ Business values do belong in a Story, even when they already live in code: limit
 **Assumptions**
 - ...
 
+**Open Questions**
+- <only if any; who should answer>
+
 ## User Story
 As a <role>, I want <capability>, so that <benefit>.
 
@@ -131,8 +136,8 @@ As a <role>, I want <capability>, so that <benefit>.
 |---|---|---|---|
 | E1 | <e.g. link expired or already used> | <exact UI copy> | <replaces the form / under a field / banner> |
 
-## Design and Approval (required when the Story adds or changes UI)
-1. Design these screens and states for desktop and mobile: <list: default, loading, empty, error, success, ...>. Use `ticket-to-design` with this ticket's key once it is filed.
+## Design and Approval
+1. Design these screens and states for desktop and mobile: <list: default, loading, empty, error, success, ...>. Use the `ticket-to-design` skill with this ticket's key once it is filed, if that skill is installed; otherwise design them in the ACENZ design system and attach the link.
 2. The product owner approves the design.
 3. Link the design on this ticket before implementation starts.
 
@@ -145,7 +150,7 @@ Scenario: AC1 – <short name>
 ```
 ````
 
-Omit the Design and Approval section only when the Story has no UI change, and write "No UI change" under it instead of deleting the heading.
+Design and Approval is always present. If the Story has no UI change, its only line is "No UI change".
 
 ## Template: Subtask
 
@@ -163,6 +168,9 @@ Omit the Design and Approval section only when the Story has no UI change, and w
 
 **Assumptions**
 - ...
+
+**Open Questions**
+- <only if any, including Story facts that conflict with the codebase>
 
 ## Layers & Contract
 - **DB:** <new or changed tables/columns, migration, constraints>
