@@ -28,6 +28,7 @@ git switch -c <type>/<KEY>-<short-slug> --no-track origin/main   # e.g. chore/AZ
 - `--no-track` matters: a branch that tracks `origin/main` would make a bare `git push` target `main`. Push later with `git push -u origin <branch>`.
 - If the working tree is dirty, stop and ask before switching.
 - **Epic key given** (e.g. `AZ-204`): do not branch on the epic. Work its child tickets one at a time in dependency order, each with its own branch, named after the child's key, and its own PR.
+- **Story key given** (e.g. `AZ-209`): same as an epic, but the children are its `Subtask`s, worked in the order of their `Depends on` / "Blocks" links. A Story is the business view and holds no technical design; if it has no Subtasks yet, stop and offer to break it down with `jira-ticket-writer` (Workflow B) first.
 
 ## Plan review (Plannotator)
 
@@ -43,7 +44,7 @@ plannotator annotate <file.md> --gate --json
 
 ## Phases
 
-**1. Intake.** Read the ticket with Atlassian MCP: `getAccessibleAtlassianResources` once for `cloudId`, then `getJiraIssue`. Also read linked issues and comments. Write down the acceptance criteria as a numbered list; this list is the definition of done for Phases 6 and 8. Then create the branch (see "Branch first") before Phase 2.
+**1. Intake.** Read the ticket with Atlassian MCP: `getAccessibleAtlassianResources` once for `cloudId`, then `getJiraIssue`. Also read linked issues and comments. Write down the acceptance criteria as a numbered list; this list is the definition of done for Phases 6 and 8. **For a `Subtask`**, also read its parent Story: the list is the Subtask's `Verify` scenarios plus, quoted from the Story, every AC and error row named in its `Covers` section. Its `Layers & Contract` is fixed input to the design (Phase 3); a change to it is out of scope, so ask. If `Covers` names an AC the Story does not have, ask. Then create the branch (see "Branch first") before Phase 2.
 
 **1b. Design intake.** Only when the ticket adds or changes UI. A design is made without knowing this codebase, so treat it as a reference to adapt, not a spec to copy. Skip this phase for tickets with no UI.
 
@@ -108,4 +109,6 @@ Then walk the Phase 1 acceptance criteria one by one and state the evidence for 
 | Ticket spans api and web | One branch, one PR, commits ordered shared → api → web |
 | Ticket is too large for one PR | Stop after Phase 4 and propose a split to the user |
 | Given an epic key | One branch and PR per child ticket, in dependency order |
+| Given a story key | One branch and PR per `Subtask`, in dependency order; no Subtasks → offer `jira-ticket-writer` to break it down |
+| Given a `Subtask` | Done = its `Verify` + the parent Story ACs in `Covers`; UI design is on the parent Story |
 | On `main` or a dirty tree when starting | Branch first; ask before switching a dirty tree |
