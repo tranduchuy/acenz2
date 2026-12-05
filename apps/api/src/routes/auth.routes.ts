@@ -7,6 +7,7 @@ export function createAuthRouter(controller: AuthController): Router {
   router.use(express.json());
   router.post("/login", controller.login);
   router.post("/register", controller.register);
+  router.post("/forgot-password", controller.forgotPassword);
   router.use(controller.handleError);
   return router;
 }

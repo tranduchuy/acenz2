@@ -8,3 +8,5 @@ export const ForgotPasswordRequestSchema = z.object(
 );
 
 export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
+/** 200 response body: always empty, whether or not an email was sent. */
+export type ForgotPasswordSuccess = Record<string, never>;
