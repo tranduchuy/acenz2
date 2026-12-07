@@ -197,7 +197,7 @@ Nguyên tắc: **một nguồn sự thật cho mỗi thứ**, và mọi thay đ�
 
 **D. Màn hình (page) mới**
 
-1. Thiết kế trên Claude Design, dùng design system ACENZ (để màn hình dùng đúng component).
+1. Làm theo quy trình ở mục 9: Claude Code vẽ design từ ticket bằng design system ACENZ, gắn link vào ticket, chờ duyệt.
 2. Dev dựng page trong `apps/web` bằng `@acenz/ui` + utility cho layout. Không tạo lại component đã có.
 3. Thiếu component → làm theo mục C trước.
 
@@ -253,3 +253,40 @@ Chi tiết: section *Responsive* trong design system.
 - [ ] Copy tiếng Việt, câu ngắn, nút bắt đầu bằng động từ; band điểm 1 chữ số thập phân (`7.0`)
 - [ ] `pnpm typecheck` và `pnpm test` pass
 - [ ] Đổi token/API → ghi vào PR (và CHANGELOG khi đã versioning)
+- [ ] Đổi/thêm component hoặc token → design system khớp với code. Giai đoạn hiện tại: sửa trên design system trước rồi đồng bộ vào code (mục 5 A–C). Giai đoạn code đi trước: chạy `/design-sync` sau khi merge.
+- [ ] Ticket có UI → PR dẫn link design đã duyệt (comment `Design:` và `approved design` trên Jira)
+
+---
+
+## 9. Quy trình ticket → design → PR
+
+Mục tiêu: không copy HTML/CSS giữa các tool. Design nằm trên claude.ai dưới dạng artifact Design, Claude Code tự tạo và tự đọc nó qua link.
+
+```
+Jira ticket
+  │  1. Claude Code: "design AZ-123"  (skill ticket-to-design)
+  ▼
+Canvas Design trên claude.ai (dựng từ design system ACENZ)
+  │  link được comment lên ticket: "Design: <link>"
+  │  2. Review, sửa trực tiếp trên canvas hoặc nhờ Claude sửa
+  │  3. Duyệt: comment "approved design" trên Jira
+  ▼
+  │  4. Claude Code: "AZ-123"  (skill ticket-to-pr)
+  │     đọc link design → bảng đối chiếu component/token → plan → code → verify → PR
+  ▼
+Pull request
+  │  5. Có component/token mới → design system cập nhật theo checklist mục 8
+```
+
+**Quy tắc duyệt**
+
+- Design được duyệt khi ticket có comment mà dòng đầu là `approved design`, đăng **sau** comment `Design:` mới nhất. Ai đăng cũng được, không bắt buộc là PO.
+- Duyệt ngay trong Claude Code: nói "duyệt design AZ-123". Claude hỏi lại một lần, bạn chọn "Duyệt", Claude tự đăng comment `approved design` kèm ghi chú "Duyệt qua Claude Code session bởi <tên>, <ngày>".
+- Sửa design sau khi đã duyệt → Claude đăng comment `Design:` mới → phải duyệt lại.
+- `ticket-to-pr` dừng lại nếu ticket có UI mà chưa có design đã duyệt.
+
+**Không làm**
+
+- Không paste HTML/CSS của design vào prompt. Đưa key ticket hoặc link canvas là đủ.
+- Không coi markup trong design là code để copy: Claude đối chiếu từng phần tử sang component `@acenz/ui` và token có sẵn.
+- Không vẽ design ở chỗ khác rồi gửi file. Nếu đã có canvas do người khác vẽ, comment link lên ticket với dòng đầu `Design: <link>`.
