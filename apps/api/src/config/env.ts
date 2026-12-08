@@ -41,3 +41,19 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   }
   return result.data;
 }
+
+/** Parses the environment; on failure prints only the message (no stack) and exits 1. */
+export function exitOnInvalidEnv(
+  source: Record<string, string | undefined>,
+  exit: (code: number) => never = process.exit,
+  log: (message: string) => void = console.error,
+): Env {
+  try {
+    return loadEnv(source);
+  } catch (err) {
+    log((err as Error).message);
+    return exit(1);
+  }
+}
+
+export const env: Env = exitOnInvalidEnv(process.env);

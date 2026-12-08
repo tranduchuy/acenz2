@@ -1,4 +1,5 @@
 import type { DataSource } from "typeorm";
+import { dataSource } from "./data-source";
 
 type InitializableDataSource = Pick<DataSource, "isInitialized" | "initialize">;
 
@@ -17,3 +18,6 @@ export function createEnsureInitialized(dataSource: InitializableDataSource): ()
     await initPromise;
   };
 }
+
+/** Shared lazy initialiser for the app's DataSource. */
+export const ensureInitialized: () => Promise<void> = createEnsureInitialized(dataSource);

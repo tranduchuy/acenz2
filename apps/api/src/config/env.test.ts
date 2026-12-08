@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { loadEnv } from "./env";
+import { describe, expect, it, vi } from "vitest";
+import { env, exitOnInvalidEnv, loadEnv } from "./env";
 
 const BASE = {
   DATABASE_URL: "postgres://u:p@localhost:5432/db",
@@ -70,5 +70,25 @@ describe("loadEnv", () => {
 
   it("loadEnv asks for EMAIL_FROM as soon as a key is set", () => {
     expect(() => loadEnv({ ...BASE, RESEND_API_KEY: "re_x" })).toThrow(/EMAIL_FROM/);
+  });
+});
+
+describe("exitOnInvalidEnv", () => {
+  it("logs only the message and exits 1 for an invalid env", () => {
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const log = vi.fn();
+    exitOnInvalidEnv({}, exit, log);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Invalid environment variables: .*DATABASE_URL/));
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("returns the parsed env when valid", () => {
+    expect(exitOnInvalidEnv(BASE, vi.fn() as never, vi.fn()).API_PORT).toBe(3000);
+  });
+});
+
+describe("env", () => {
+  it("is parsed from the test environment", () => {
+    expect(env.JWT_SECRET).toBe("a-test-secret-that-is-at-least-32-chars");
   });
 });
