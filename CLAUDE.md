@@ -17,7 +17,7 @@ Single package / single test (Vitest, `include: src/**/*.test.ts`, node environm
 
 ```bash
 pnpm --filter @acenz/api test                                          # one package
-pnpm --filter @acenz/api exec vitest run src/routes/health.test.ts     # one file
+pnpm --filter @acenz/api exec vitest run src/routes/health.routes.test.ts    # one file
 pnpm --filter @acenz/api exec vitest run -t "degraded"                 # by test name
 pnpm --filter @acenz/web lint
 ```
