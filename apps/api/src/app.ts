@@ -2,13 +2,10 @@ import express, { type ErrorRequestHandler } from "express";
 import { createAuthController } from "./controllers/auth.controller";
 import type { AuthService } from "./services/auth.service";
 import { createAuthRouter } from "./routes/auth.routes";
-import { createHealthRouter, type DbCheck } from "./routes/health";
+import { healthRouter } from "./routes/health.routes";
 import type { PasswordResetService } from "./services/password-reset.service";
 
-export type { DbCheck };
-
 export function createApp(deps: {
-  checkDb: DbCheck;
   authService: AuthService;
   passwordResetService: PasswordResetService;
 }): express.Express {
@@ -19,7 +16,7 @@ export function createApp(deps: {
     createAuthRouter(createAuthController(deps.authService, deps.passwordResetService)),
   );
   app.use(express.json());
-  app.use("/api", createHealthRouter(deps.checkDb));
+  app.use("/api", healthRouter);
 
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     console.error(err);
