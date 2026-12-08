@@ -1,25 +1,34 @@
 import { inspect } from "node:util";
-import { describe, expect, it } from "vitest";
-import { createCreateUser, createFindUserByEmail } from "./user.repository";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { userRepository } from "./user.repository";
+
+const db = vi.hoisted(() => ({ repo: {} as Record<string, unknown>, calls: [] as string[], failInit: false }));
+vi.mock("../db/data-source", () => ({ dataSource: { getRepository: () => db.repo } }));
+vi.mock("../db/ensure-initialized", () => ({
+  ensureInitialized: async () => {
+    db.calls.push("ensureInitialized");
+    if (db.failInit) throw new Error("db down");
+  },
+}));
+
+beforeEach(() => {
+  db.repo = {};
+  db.calls = [];
+  db.failInit = false;
+});
 
 function fakes(opts: { failInit?: boolean } = {}) {
-  const calls: string[] = [];
-  const ds = {
-    getRepository: () => ({
-      findOne: async () => {
-        calls.push("findOne");
-        return null;
-      },
-    }),
+  db.failInit = !!opts.failInit;
+  db.repo = {
+    findOne: async () => {
+      db.calls.push("findOne");
+      return null;
+    },
   };
-  const ensureInitialized = async () => {
-    calls.push("ensureInitialized");
-    if (opts.failInit) throw new Error("db down");
-  };
-  return { calls, find: createFindUserByEmail(ds as never, ensureInitialized) };
+  return { calls: db.calls, find: userRepository.findByEmail };
 }
 
-describe("createFindUserByEmail", () => {
+describe("userRepository.findByEmail", () => {
   it("initialises the data source before querying", async () => {
     const { calls, find } = fakes();
     await find("a@x.com");
@@ -36,25 +45,19 @@ describe("createFindUserByEmail", () => {
 const NEW_USER = { email: "a@x.com", passwordHash: "hash", firstName: "Nguyen Van A", phone: "0901234567" };
 
 function insertFakes(opts: { insert?: () => Promise<unknown>; failInit?: boolean } = {}) {
-  const calls: string[] = [];
+  db.failInit = !!opts.failInit;
   const inserted: unknown[] = [];
-  const ds = {
-    getRepository: () => ({
-      insert: async (values: unknown) => {
-        calls.push("insert");
-        inserted.push(values);
-        return opts.insert ? opts.insert() : { identifiers: [{ id: "42" }] };
-      },
-    }),
+  db.repo = {
+    insert: async (values: unknown) => {
+      db.calls.push("insert");
+      inserted.push(values);
+      return opts.insert ? opts.insert() : { identifiers: [{ id: "42" }] };
+    },
   };
-  const ensureInitialized = async () => {
-    calls.push("ensureInitialized");
-    if (opts.failInit) throw new Error("db down");
-  };
-  return { calls, inserted, create: createCreateUser(ds as never, ensureInitialized) };
+  return { calls: db.calls, inserted, create: userRepository.create };
 }
 
-describe("createCreateUser", () => {
+describe("userRepository.create", () => {
   it("initialises the data source, then inserts, and returns the new user", async () => {
     const { calls, create } = insertFakes();
     await expect(create(NEW_USER)).resolves.toEqual({
