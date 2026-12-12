@@ -1,42 +1,30 @@
 import request from "supertest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app";
-import type { LoginFn, LoginResult, RegisterFn } from "../services/auth.service";
-import { NOOP_PASSWORD_RESET } from "../utils/test-fixtures";
-import type { ForgotPasswordFn, ForgotPasswordResult } from "../services/password-reset.service";
+import { authService, type LoginResult } from "../services/auth.service";
+import { passwordResetService, type ForgotPasswordResult } from "../services/password-reset.service";
 
+vi.mock("../services/auth.service");
+vi.mock("../services/password-reset.service");
+
+beforeEach(() => vi.resetAllMocks());
 afterEach(() => vi.restoreAllMocks());
 
+const settle = (result: LoginResult | Error) => async () => {
+  if (result instanceof Error) throw result;
+  return result;
+};
+
 function appWith(result: LoginResult | Error) {
-  const login = vi.fn<LoginFn>(async () => {
-    if (result instanceof Error) throw result;
-    return result;
-  });
-  const register = vi.fn<RegisterFn>(async () => ({ ok: true, token: "unused" }));
-  return {
-    app: createApp({
-      checkDb: async () => true,
-      authService: { login, register },
-      passwordResetService: NOOP_PASSWORD_RESET,
-    }),
-    login,
-  };
+  const login = vi.mocked(authService.login).mockImplementation(settle(result));
+  vi.mocked(authService.register).mockResolvedValue({ ok: true, token: "unused" });
+  return { app: createApp(), login };
 }
 
 function registerApp(result: LoginResult | Error) {
-  const register = vi.fn<RegisterFn>(async () => {
-    if (result instanceof Error) throw result;
-    return result;
-  });
-  const login = vi.fn<LoginFn>(async () => ({ ok: true, token: "unused" }));
-  return {
-    app: createApp({
-      checkDb: async () => true,
-      authService: { login, register },
-      passwordResetService: NOOP_PASSWORD_RESET,
-    }),
-    register,
-  };
+  const register = vi.mocked(authService.register).mockImplementation(settle(result));
+  vi.mocked(authService.login).mockResolvedValue({ ok: true, token: "unused" });
+  return { app: createApp(), register };
 }
 
 const post = (app: ReturnType<typeof createApp>) => request(app).post("/api/auth/login");
@@ -61,17 +49,16 @@ describe("POST /api/auth/login", () => {
     },
   );
 
-  it.each([
-    { email: "a@x.com" },
-    { email: "a@x.com", password: "" },
-    { email: "a@x.com", password: 1 },
-  ])("returns 400 AUTH_PASSWORD_REQUIRED for %j", async (body) => {
-    const { app, login } = appWith({ ok: true, token: "t" });
-    const res = await post(app).send(body);
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ code: "AUTH_PASSWORD_REQUIRED" });
-    expect(login).not.toHaveBeenCalled();
-  });
+  it.each([{ email: "a@x.com" }, { email: "a@x.com", password: "" }, { email: "a@x.com", password: 1 }])(
+    "returns 400 AUTH_PASSWORD_REQUIRED for %j",
+    async (body) => {
+      const { app, login } = appWith({ ok: true, token: "t" });
+      const res = await post(app).send(body);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ code: "AUTH_PASSWORD_REQUIRED" });
+      expect(login).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns 401 with only the code for invalid credentials", async () => {
     const { app } = appWith({ ok: false, code: "AUTH_INVALID_CREDENTIALS" });
@@ -94,9 +81,7 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ code: "AUTH_INTERNAL_ERROR" });
     expect(logged).toHaveBeenCalled();
-    const output = logged.mock.calls
-      .map((args) => args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" "))
-      .join("\n");
+    const output = logged.mock.calls.map((args) => args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" ")).join("\n");
     expect(output).not.toContain("S3cret!");
   });
 
@@ -117,33 +102,16 @@ describe("POST /api/auth/login", () => {
 });
 
 describe("POST /api/auth/register", () => {
-  const body = {
-    name: "Nguyen Van A",
-    email: "a@x.com",
-    phone: "0901234567",
-    password: "P",
-    confirmPassword: "P",
-  };
-  const postRegister = (app: ReturnType<typeof createApp>) =>
-    request(app).post("/api/auth/register");
+  const body = { name: "Nguyen Van A", email: "a@x.com", phone: "0901234567", password: "P", confirmPassword: "P" };
+  const postRegister = (app: ReturnType<typeof createApp>) => request(app).post("/api/auth/register");
   const OK = { ok: true, token: "t" } as const;
 
   it("returns 201 with only the token and passes the trimmed fields without confirmPassword", async () => {
     const { app, register } = registerApp(OK);
-    const res = await postRegister(app).send({
-      ...body,
-      name: "  Nguyen Van A ",
-      email: " a@x.com ",
-      phone: " 0901234567 ",
-    });
+    const res = await postRegister(app).send({ ...body, name: "  Nguyen Van A ", email: " a@x.com ", phone: " 0901234567 " });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ token: "t" });
-    expect(register).toHaveBeenCalledWith({
-      name: "Nguyen Van A",
-      email: "a@x.com",
-      phone: "0901234567",
-      password: "P",
-    });
+    expect(register).toHaveBeenCalledWith({ name: "Nguyen Van A", email: "a@x.com", phone: "0901234567", password: "P" });
   });
 
   it.each([
@@ -180,28 +148,18 @@ describe("POST /api/auth/register", () => {
   it("returns 500 AUTH_INTERNAL_ERROR and never logs the passwords when the service throws", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const { app } = registerApp(new Error("db down"));
-    const res = await postRegister(app).send({
-      ...body,
-      password: "S3cret!",
-      confirmPassword: "S3cret!",
-    });
+    const res = await postRegister(app).send({ ...body, password: "S3cret!", confirmPassword: "S3cret!" });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ code: "AUTH_INTERNAL_ERROR" });
     expect(logged).toHaveBeenCalled();
-    const output = logged.mock.calls
-      .map((args) => args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" "))
-      .join("\n");
+    const output = logged.mock.calls.map((args) => args.map((a) => (a instanceof Error ? a.stack : JSON.stringify(a))).join(" ")).join("\n");
     expect(output).not.toContain("S3cret!");
   });
 
   it("never puts a password or hash in any response", async () => {
     for (const result of [OK, { ok: false, code: "AUTH_EMAIL_EXISTS" } as const]) {
       const { app } = registerApp(result);
-      const res = await postRegister(app).send({
-        ...body,
-        password: "S3cret!",
-        confirmPassword: "S3cret!",
-      });
+      const res = await postRegister(app).send({ ...body, password: "S3cret!", confirmPassword: "S3cret!" });
       expect(JSON.stringify(res.body)).not.toMatch(/password|S3cret|\$2/i);
     }
   });
@@ -223,23 +181,16 @@ describe("POST /api/auth/register", () => {
     expect(login.body).toEqual({ code: "AUTH_EMAIL_REQUIRED" });
   });
 });
+
 function forgotApp(result: ForgotPasswordResult | Error) {
-  const forgotPassword = vi.fn<ForgotPasswordFn>(async () => {
+  const forgotPassword = vi.mocked(passwordResetService.forgotPassword).mockImplementation(async () => {
     if (result instanceof Error) throw result;
     return result;
   });
-  const login = vi.fn<LoginFn>(async () => ({ ok: true, token: "unused" }));
-  const register = vi.fn<RegisterFn>(async () => ({ ok: true, token: "unused" }));
-  const app = createApp({
-    checkDb: async () => true,
-    authService: { login, register },
-    passwordResetService: { forgotPassword },
-  });
-  return { app, forgotPassword };
+  return { app: createApp(), forgotPassword };
 }
 
-const postForgot = (app: ReturnType<typeof createApp>) =>
-  request(app).post("/api/auth/forgot-password");
+const postForgot = (app: ReturnType<typeof createApp>) => request(app).post("/api/auth/forgot-password");
 
 describe("POST /api/auth/forgot-password", () => {
   it("returns 200 with an empty body and passes the trimmed email on", async () => {
@@ -261,16 +212,13 @@ describe("POST /api/auth/forgot-password", () => {
     },
   );
 
-  it.each(["abc", "a@", "@x.com", "a b@x.com"])(
-    "returns 400 AUTH_EMAIL_INVALID for the email %j",
-    async (email) => {
-      const { app, forgotPassword } = forgotApp({ ok: true });
-      const res = await postForgot(app).send({ email });
-      expect(res.status).toBe(400);
-      expect(res.body).toEqual({ code: "AUTH_EMAIL_INVALID" });
-      expect(forgotPassword).not.toHaveBeenCalled();
-    },
-  );
+  it.each(["abc", "a@", "@x.com", "a b@x.com"])("returns 400 AUTH_EMAIL_INVALID for the email %j", async (email) => {
+    const { app, forgotPassword } = forgotApp({ ok: true });
+    const res = await postForgot(app).send({ email });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ code: "AUTH_EMAIL_INVALID" });
+    expect(forgotPassword).not.toHaveBeenCalled();
+  });
 
   it("returns 400 AUTH_EMAIL_REQUIRED when there is no JSON body", async () => {
     const { app, forgotPassword } = forgotApp({ ok: true });

@@ -1,6 +1,25 @@
-import { describe, expect, it, vi } from "vitest";
-import type { LoginUser } from "../repositories/user.repository";
-import { createPasswordResetService } from "./password-reset.service";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { passwordResetService } from "./password-reset.service";
+import { mailerService } from "./mailer.service";
+import { userRepository, type LoginUser } from "../repositories/user.repository";
+import { passwordResetRepository } from "../repositories/password-reset.repository";
+import { generateResetToken, hashResetToken } from "../utils/reset-token";
+
+vi.mock("../repositories/user.repository");
+vi.mock("../repositories/password-reset.repository");
+vi.mock("./mailer.service");
+vi.mock("../utils/reset-token");
+vi.mock("../config/env", () => ({ env: { WEB_APP_URL: "https://app.acenz.test" } }));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  // Only Date is faked: the mail failure is logged on a real setImmediate tick (see flush).
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const NOW = new Date("2026-12-05T10:00:00.000Z");
 const MINUTE = 60 * 1000;
@@ -25,30 +44,23 @@ function setup(
     createFails?: boolean;
   } = {},
 ) {
-  const findUserByEmail = vi.fn(async (_email: string) =>
-    opts.found === undefined ? user() : opts.found,
-  );
-  const countResetRequestsSince = vi.fn(async (_email: string, _since: Date) => opts.count ?? 0);
-  const createResetRequest = vi.fn(async (_input: unknown) => {
+  const findUserByEmail = vi
+    .mocked(userRepository.findByEmail)
+    .mockResolvedValue(opts.found === undefined ? user() : opts.found);
+  const countResetRequestsSince = vi
+    .mocked(passwordResetRepository.countSince)
+    .mockResolvedValue(opts.count ?? 0);
+  const createResetRequest = vi.mocked(passwordResetRepository.create).mockImplementation(async () => {
     if (opts.createFails) throw new Error("db down");
   });
-  const sendResetEmail = vi.fn(async (_to: string, _link: string) => {
+  const sendResetEmail = vi.mocked(mailerService.sendResetEmail).mockImplementation(async () => {
     if (opts.sendFails) throw new Error("resend 500");
   });
-  const logError = vi.fn((_message: string) => {});
-  const { forgotPassword } = createPasswordResetService({
-    findUserByEmail,
-    countResetRequestsSince,
-    createResetRequest,
-    generateToken: () => "TOKEN",
-    hashToken: () => "HASHED",
-    sendResetEmail,
-    logError,
-    webAppUrl: "https://app.acenz.test",
-    now: () => NOW,
-  });
+  vi.mocked(generateResetToken).mockReturnValue("TOKEN");
+  vi.mocked(hashResetToken).mockReturnValue("HASHED");
+  const logError = vi.spyOn(console, "error").mockImplementation(() => {});
   return {
-    forgotPassword,
+    forgotPassword: passwordResetService.forgotPassword,
     findUserByEmail,
     countResetRequestsSince,
     createResetRequest,
@@ -151,7 +163,7 @@ describe("forgotPassword", () => {
     await expect(s.forgotPassword("a@x.com")).resolves.toEqual({ ok: true });
     await flush();
     expect(s.logError).toHaveBeenCalledTimes(1);
-    const message = s.logError.mock.calls[0]![0];
+    const message = String(s.logError.mock.calls[0]![0]);
     expect(message).toContain("resend 500");
     expect(message).not.toContain("TOKEN");
     expect(message).not.toContain("reset-password");

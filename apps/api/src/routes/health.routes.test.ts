@@ -1,15 +1,14 @@
-import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HealthResponseSchema } from "@acenz/shared";
-import { healthRouter } from "./health.routes";
+import { createApp } from "../app";
 import { healthService } from "../services/health.service";
 
 vi.mock("../services/health.service");
 
 beforeEach(() => vi.resetAllMocks());
 
-const app = () => express().use("/api", healthRouter);
+const app = () => createApp();
 
 describe("GET /api/health", () => {
   it("returns 200 ok when db is up", async () => {

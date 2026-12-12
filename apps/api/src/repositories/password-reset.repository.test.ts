@@ -1,15 +1,33 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IsNull } from "typeorm";
-import {
-  createCountResetRequestsSince,
-  createCreateResetRequest,
-} from "./password-reset.repository";
+import { passwordResetRepository } from "./password-reset.repository";
 
-describe("createCountResetRequestsSince", () => {
+const db = vi.hoisted(() => ({ ds: {} as Record<string, unknown>, calls: [] as string[], failInit: false }));
+vi.mock("../db/data-source", () => ({
+  dataSource: {
+    getRepository: (...a: unknown[]) => (db.ds.getRepository as (...x: unknown[]) => unknown)(...a),
+    transaction: (...a: unknown[]) => (db.ds.transaction as (...x: unknown[]) => unknown)(...a),
+  },
+}));
+vi.mock("../db/ensure-initialized", () => ({
+  ensureInitialized: async () => {
+    db.calls.push("ensureInitialized");
+    if (db.failInit) throw new Error("db down");
+  },
+}));
+
+beforeEach(() => {
+  db.ds = {};
+  db.calls = [];
+  db.failInit = false;
+});
+
+describe("passwordResetRepository.countSince", () => {
   function fakes(opts: { failInit?: boolean; count?: number } = {}) {
-    const calls: string[] = [];
+    db.failInit = !!opts.failInit;
+    const calls = db.calls;
     const queries: unknown[] = [];
-    const ds = {
+    db.ds = {
       getRepository: () => ({
         count: async (q: unknown) => {
           calls.push("count");
@@ -18,11 +36,7 @@ describe("createCountResetRequestsSince", () => {
         },
       }),
     };
-    const ensureInitialized = async () => {
-      calls.push("ensureInitialized");
-      if (opts.failInit) throw new Error("db down");
-    };
-    return { calls, queries, count: createCountResetRequestsSince(ds as never, ensureInitialized) };
+    return { calls, queries, count: passwordResetRepository.countSince };
   }
 
   it("initialises the data source before counting", async () => {
@@ -49,13 +63,14 @@ describe("createCountResetRequestsSince", () => {
   });
 });
 
-describe("createCreateResetRequest", () => {
+describe("passwordResetRepository.create", () => {
   const EXPIRES = new Date("2026-12-05T10:30:00Z");
   const ELIGIBLE = { email: "a@x.com", userId: "42", tokenHash: "abc123", expiresAt: EXPIRES };
   const NO_ACCOUNT = { email: "nobody@x.com", userId: null, tokenHash: null, expiresAt: EXPIRES };
 
   function fakes(opts: { failInit?: boolean } = {}) {
-    const calls: string[] = [];
+    db.failInit = !!opts.failInit;
+    const calls = db.calls;
     const updates: unknown[][] = [];
     const inserts: unknown[][] = [];
     const manager = {
@@ -68,23 +83,14 @@ describe("createCreateResetRequest", () => {
         inserts.push(args);
       },
     };
-    const ds = {
+    db.ds = {
       // Like TypeORM: run the callback with an entity manager, resolve with its result.
       transaction: async (work: (m: typeof manager) => Promise<unknown>) => {
         calls.push("transaction");
         return work(manager);
       },
     };
-    const ensureInitialized = async () => {
-      calls.push("ensureInitialized");
-      if (opts.failInit) throw new Error("db down");
-    };
-    return {
-      calls,
-      updates,
-      inserts,
-      create: createCreateResetRequest(ds as never, ensureInitialized),
-    };
+    return { calls, updates, inserts, create: passwordResetRepository.create };
   }
 
   it("initialises the data source first, then runs one transaction", async () => {
