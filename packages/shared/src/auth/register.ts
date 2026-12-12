@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { AUTH_ERROR } from "./login";
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Trimmed, non-empty string; anything else (missing, number, null, array) is `code`. */
 const requiredTrimmed = (code: string) => z.string({ error: code }).trim().min(1, { error: code });
 
+export const EmailSchema = requiredTrimmed(AUTH_ERROR.EMAIL_REQUIRED).pipe(
+  z.email({ error: AUTH_ERROR.EMAIL_INVALID }),
+);
 /**
  * `POST /api/auth/register` request body. Every issue message is an `AuthErrorCode`, so a failed parse
  * maps straight to the error response. Issues come out in the order of the error table (name, email,
@@ -17,11 +21,13 @@ export const RegisterRequestSchema = z
   .object(
     {
       name: requiredTrimmed(AUTH_ERROR.NAME_REQUIRED),
-      email: requiredTrimmed(AUTH_ERROR.EMAIL_REQUIRED).pipe(z.email({ error: AUTH_ERROR.EMAIL_INVALID })),
+      email: EmailSchema,
       phone: requiredTrimmed(AUTH_ERROR.PHONE_REQUIRED).pipe(
         z.string().regex(/^\d{10,11}$/, { error: AUTH_ERROR.PHONE_INVALID }),
       ),
-      password: z.string({ error: AUTH_ERROR.PASSWORD_REQUIRED }).min(1, { error: AUTH_ERROR.PASSWORD_REQUIRED }),
+      password: z
+        .string({ error: AUTH_ERROR.PASSWORD_REQUIRED })
+        .min(1, { error: AUTH_ERROR.PASSWORD_REQUIRED }),
       confirmPassword: z
         .string({ error: AUTH_ERROR.CONFIRM_PASSWORD_REQUIRED })
         .min(1, { error: AUTH_ERROR.CONFIRM_PASSWORD_REQUIRED }),

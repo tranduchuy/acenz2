@@ -31,13 +31,18 @@ One direction only. No layer calls upwards, no layer is skipped.
 ## Hard rules
 
 - **A controller must never import a repository, an entity, or `typeorm`.** It calls a service.
-- **A service must never import express, `typeorm`, or an entity as a value.** It receives data
-  access as injected functions (`findUserByEmail`), so its tests run with fakes and no Postgres.
+- **A service must never import express, `typeorm`, or an entity as a value.** It imports its
+  repositories directly; its tests replace them with `vi.mock(...)`, so no Postgres.
 - **A route must never import a service or repository.** It wires middleware to a controller.
 - **TypeORM queries exist only in `repositories/`.** Nowhere else calls `getRepository`.
 - **Entities stay in `apps/api/src/db/entities`** and are never imported from `shared` or `web`.
-- **Every layer file exports a `create*` factory** that takes its dependencies. No module-level
-  singletons; `index.ts` is the only composition root.
+- **Every layer file exports a ready-to-use instance** (`export const authService = { ... }`)
+  and the layer above imports it. No `create*(deps)` factories, no wiring in `index.ts`.
+  `createApp()` takes no arguments.
+- **Importing a module never connects to the database.** Every repository function starts with
+  `await ensureInitialized()`. `db/data-source.ts` exports exactly one `DataSource` (TypeORM CLI).
+- **Tests mock modules, not parameters:** `vi.mock("<module>")` for a service's repositories or a
+  route's services; route tests use `createApp()` + `supertest`. `vitest.config.ts` supplies `env`.
 - **HTTP-contract constants go in `packages/shared`, not `src/constants/`.** If the web app
   reads it (error codes, status maps), `shared` owns it. `src/constants/` is API-internal only.
 - **A new endpoint follows the 8 steps** in README "Adding an endpoint", in that order, and
@@ -45,7 +50,4 @@ One direction only. No layer calls upwards, no layer is skipped.
 
 ## Known exceptions
 
-The login chain follows the architecture; copy it. These older pieces do not, so do not copy their
-shape: `db/check-db.ts` (a TypeORM query outside `repositories/`, and an import from
-`routes/health.ts`) and `routes/health.ts` (handler inline in the route, no controller). Copy the
-README architecture instead.
+None. Both the login chain and the health chain follow the architecture; copy either.

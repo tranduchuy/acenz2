@@ -4,6 +4,7 @@ import { login } from "../api/auth";
 import { loginErrorMessage } from "../auth/login-messages";
 import { AuthLayout } from "../components/AuthLayout";
 import { AuthSwitchLink } from "../components/AuthSwitchLink";
+import { Link } from "react-router";
 
 type FieldErrors = { email?: string; password?: string };
 type Status = "idle" | "submitting" | "success";
@@ -81,19 +82,27 @@ export default function LoginPage() {
           error={fieldErrors.email}
           disabled={locked}
         />
-        <PasswordField
-          label="Mật khẩu"
-          name="password"
-          autoComplete="current-password"
-          placeholder="Nhập mật khẩu"
-          value={password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            if (fieldErrors.password) setFieldErrors((fe) => ({ ...fe, password: undefined }));
-          }}
-          error={fieldErrors.password}
-          disabled={locked}
-        />
+        <div className="flex flex-col">
+          <PasswordField
+            label="Mật khẩu"
+            name="password"
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (fieldErrors.password) setFieldErrors((fe) => ({ ...fe, password: undefined }));
+            }}
+            error={fieldErrors.password}
+            disabled={locked}
+          />
+          <Link
+            to="/forgot-password"
+            className="inline-flex min-h-11 items-center self-end text-body-sm font-medium text-brand hover:text-brand-hover"
+          >
+            Quên mật khẩu?
+          </Link>
+        </div>
         <Button variant="primary" type="submit" disabled={locked} className="mt-2 h-12 w-full justify-center">
           Đăng nhập
         </Button>

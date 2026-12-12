@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, register } from "./auth";
+import { forgotPassword, login, register } from "./auth";
 
 type Call = { url: string; init?: RequestInit };
 
@@ -86,5 +86,33 @@ describe("register", () => {
       throw new TypeError("Failed to fetch");
     }) as typeof fetch;
     await expect(register(input, failing)).resolves.toEqual({ ok: false, code: null });
+  });
+});
+
+describe("forgotPassword", () => {
+  it("is ok on 200 {} and posts the email", async () => {
+    const calls: Call[] = [];
+    await expect(forgotPassword("a@x.com", respond({}, 200, calls))).resolves.toEqual({ ok: true });
+    expect(calls[0].url).toBe("/api/auth/forgot-password");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ email: "a@x.com" });
+  });
+
+  it.each([
+    [400, "AUTH_EMAIL_INVALID"],
+    [429, "AUTH_RESET_LIMIT_EXCEEDED"],
+    [500, "AUTH_INTERNAL_ERROR"],
+  ])("returns the code from a %i response (%s)", async (status, code) => {
+    await expect(forgotPassword("a@x.com", respond({ code }, status))).resolves.toEqual({
+      ok: false,
+      code,
+    });
+  });
+
+  it("returns code null on a network error", async () => {
+    const failing = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await expect(forgotPassword("a@x.com", failing)).resolves.toEqual({ ok: false, code: null });
   });
 });
