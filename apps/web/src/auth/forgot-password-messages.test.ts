@@ -27,7 +27,7 @@ describe("forgotPasswordErrorMessage", () => {
 });
 
 describe("FORGOT_PASSWORD_SUCCESS_MESSAGE", () => {
-  it("says the link is valid for 30 minutes", () => {
-    expect(FORGOT_PASSWORD_SUCCESS_MESSAGE).toContain("30 phút");
+  it("says the link is valid for 2 hours", () => {
+    expect(FORGOT_PASSWORD_SUCCESS_MESSAGE).toContain("2 giờ");
   });
 });

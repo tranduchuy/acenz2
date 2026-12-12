@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PASSWORD_RESET_TOKEN_TTL_MS } from "../constants/auth.constants";
 import { resetEmailText } from "./mailer.service";
 
 const { send, Resend } = vi.hoisted(() => {
@@ -23,10 +24,10 @@ beforeEach(() => {
 });
 
 describe("resetEmailText", () => {
-  it("contains the link, the 30 minutes and the ignore line", () => {
+  it("contains the link, the token lifetime and the ignore line", () => {
     const text = resetEmailText("https://app.acenz.test/reset-password?token=abc");
     expect(text).toContain("https://app.acenz.test/reset-password?token=abc");
-    expect(text).toContain("30 phút");
+    expect(text).toContain(`${PASSWORD_RESET_TOKEN_TTL_MS / 3_600_000} giờ`);
     expect(text).toContain("bỏ qua");
   });
 });

@@ -77,7 +77,7 @@ describe("forgotPassword", () => {
       email: "a@x.com",
       userId: "42",
       tokenHash: "HASHED",
-      expiresAt: new Date(NOW.getTime() + 30 * MINUTE),
+      expiresAt: new Date(NOW.getTime() + 2 * HOUR),
     });
     expect(s.sendResetEmail).toHaveBeenCalledTimes(1);
     expect(s.sendResetEmail).toHaveBeenCalledWith(
@@ -138,7 +138,7 @@ describe("forgotPassword", () => {
       email: "nobody@x.com",
       userId: null,
       tokenHash: null,
-      expiresAt: new Date(NOW.getTime() + 30 * MINUTE),
+      expiresAt: new Date(NOW.getTime() + 2 * HOUR),
     });
     expect(s.sendResetEmail).not.toHaveBeenCalled();
   });

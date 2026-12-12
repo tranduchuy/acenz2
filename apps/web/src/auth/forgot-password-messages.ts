@@ -3,7 +3,7 @@ import { AUTH_ERROR, type AuthErrorCode } from "@acenz/shared";
 export type ForgotPasswordMessage = { field: "email" | "form"; message: string };
 
 export const FORGOT_PASSWORD_SUCCESS_MESSAGE =
-  "Nếu email này đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Link có hiệu lực trong 30 phút.";
+  "Nếu email này đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Link có hiệu lực trong 2 giờ.";
 
 const GENERIC: ForgotPasswordMessage = {
   field: "form",

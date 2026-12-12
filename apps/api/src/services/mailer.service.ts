@@ -1,18 +1,20 @@
 import { Resend } from "resend";
 import { env } from "../config/env";
+import { PASSWORD_RESET_TOKEN_TTL_MS } from "../constants/auth.constants";
 
 export type SendResetEmail = (to: string, link: string) => Promise<void>;
 
 export const RESET_EMAIL_SUBJECT = "Đặt lại mật khẩu ACENZ";
 
 export function resetEmailText(link: string): string {
+  const hours = PASSWORD_RESET_TOKEN_TTL_MS / (60 * 60 * 1000);
   return [
     "Xin chào,",
     "",
     "Bạn vừa yêu cầu đặt lại mật khẩu ACENZ. Bấm vào link bên dưới để đặt mật khẩu mới:",
     link,
     "",
-    "Link có hiệu lực trong 30 phút.",
+    `Link có hiệu lực trong ${hours} giờ.`,
     "Nếu bạn không yêu cầu, hãy bỏ qua email này.",
   ].join("\n");
 }

@@ -15,6 +15,7 @@ describe("loadEnv", () => {
       NODE_ENV: "production",
       RESEND_API_KEY: "re_test",
       EMAIL_FROM: "ACENZ <no-reply@acenz.test>",
+      WEB_APP_URL: "https://app.acenz.test",
     });
     expect(env).toEqual({
       ...BASE,
@@ -23,7 +24,7 @@ describe("loadEnv", () => {
       NODE_ENV: "production",
       RESEND_API_KEY: "re_test",
       EMAIL_FROM: "ACENZ <no-reply@acenz.test>",
-      WEB_APP_URL: "http://localhost:5173",
+      WEB_APP_URL: "https://app.acenz.test",
     });
   });
 
@@ -60,6 +61,14 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...BASE, NODE_ENV: "production" })).toThrow(/RESEND_API_KEY/);
     expect(() => loadEnv({ ...BASE, NODE_ENV: "production", RESEND_API_KEY: "re_x" })).toThrow(
       /EMAIL_FROM/,
+    );
+  });
+
+  it("loadEnv requires WEB_APP_URL in production, so emailed links never point at localhost", () => {
+    const prod = { ...BASE, NODE_ENV: "production", RESEND_API_KEY: "re_x", EMAIL_FROM: "a@acenz.test" };
+    expect(() => loadEnv(prod)).toThrow(/WEB_APP_URL/);
+    expect(loadEnv({ ...prod, WEB_APP_URL: "https://app.acenz.test" }).WEB_APP_URL).toBe(
+      "https://app.acenz.test",
     );
   });
 

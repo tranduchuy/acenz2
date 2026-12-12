@@ -16,5 +16,5 @@ export const PASSWORD_RESET_REQUESTS_PER_EMAIL_LIMIT = 2;
 /** The rolling window for that limit : 24 hours */
 export const PASSWORD_RESET_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** How long a reset link stays valid : 30 minutes */
-export const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+/** How long a reset link stays valid : 2 hours */
+export const PASSWORD_RESET_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;

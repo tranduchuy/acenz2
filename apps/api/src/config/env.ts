@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+const DEV_WEB_APP_URL = "http://localhost:5173";
+
 const EnvSchema = z
   .object({
     DATABASE_URL: z.string().min(1),
@@ -11,14 +13,17 @@ const EnvSchema = z
     RESEND_API_KEY: z.string().default(""),
     /** Sender, e.g. `ACENZ <no-reply@acenz.vn>`. */
     EMAIL_FROM: z.string().default(""),
-    /** Base URL of the web app, used in emailed links. A trailing slash is removed. */
-    WEB_APP_URL: z
-      .url()
-      .default("http://localhost:5173")
-      .transform((url) => url.replace(/\/+$/, "")),
+    /**
+     * Base URL of the web app, used in emailed links. Required in production; elsewhere it falls
+     * back to the Vite dev server. A trailing slash is removed.
+     */
+    WEB_APP_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
     const production = env.NODE_ENV === "production";
+    if (production && !env.WEB_APP_URL) {
+      ctx.addIssue({ code: "custom", path: ["WEB_APP_URL"], message: "required in production" });
+    }
     if (production && !env.RESEND_API_KEY) {
       ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "required in production" });
     }
@@ -29,7 +34,11 @@ const EnvSchema = z
         message: "required when sending email",
       });
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    WEB_APP_URL: (env.WEB_APP_URL ?? DEV_WEB_APP_URL).replace(/\/+$/, ""),
+  }));
 
 export type Env = z.infer<typeof EnvSchema>;
 
