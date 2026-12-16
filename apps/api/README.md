@@ -18,7 +18,7 @@ HTTP request
    │                   `@acenz/shared`, call exactly one service, map its result to a
    │                   status code and a DTO. No business rules, no database.
    ├─▶ services/       the business rules. Plain TypeScript: no `req`/`res`, no express
-   │                   types, no TypeORM. Receives its data access as injected functions.
+   │                   types, no TypeORM. Imports its repositories directly.
    ├─▶ repositories/   the only place TypeORM queries are written. Returns plain objects or
    │                   narrow entity subsets, never a query builder or a live entity graph.
    └─▶ db/entities/    table mappings. Imported by repositories and `data-source` only.
@@ -28,21 +28,21 @@ HTTP request
 
 ```
 apps/api/src/
-├── routes/            <feature>.routes.ts          → createXRouter(controller)
-├── middlewares/       <name>.middleware.ts         → createXMiddleware(deps)
-├── controllers/       <feature>.controller.ts      → createXController(services)
-├── services/          <feature>.service.ts         → createXService(deps)
-├── repositories/      <name>.repository.ts         → createFindX(dataSource, ...)
+├── routes/            <feature>.routes.ts          → export const xRouter
+├── middlewares/       <name>.middleware.ts         → export const xMiddleware
+├── controllers/       <feature>.controller.ts      → export const xController = { ... }
+├── services/          <feature>.service.ts         → export const xService = { ... }
+├── repositories/      <name>.repository.ts         → export const xRepository = { ... }
 ├── db/
 │   ├── entities/      <Name>.ts                    TypeORM entities (PascalCase)
 │   ├── migrations/    <timestamp>-<Name>.ts
-│   └── data-source.ts  create-data-source.ts  check-db.ts  ensure-initialized.ts
+│   └── data-source.ts (the one `dataSource`)  create-data-source.ts  ensure-initialized.ts
 ├── utils/             pure, reusable functions
 ├── constants/         API-internal constant values
-├── config/            env.ts - Zod-validated environment
-├── app.ts             mounts middleware + routers; takes all deps as arguments
+├── config/            env.ts - Zod-validated environment, exported as `env`
+├── app.ts             createApp(): mounts middleware + routers (a fresh app per call)
 ├── server.ts          listen() helper
-└── index.ts           composition root: builds every dependency, starts the server
+└── index.ts           starts the server; pings the DB without blocking startup
 ```
 
 `utils/`, `constants/`, `config/` and `db/` are **support folders, not layers**. They sit beside
@@ -57,19 +57,25 @@ The chain is enforced by what each file is allowed to import. This table is the 
 | `routes/`       | `middlewares/`, `controllers/`, express                                 | services, repositories, entities         |
 | `middlewares/`  | `services/`, `utils/`, `constants/`, express                            | repositories, entities, typeorm          |
 | `controllers/`  | `services/`, `utils/`, `constants/`, `@acenz/shared`, express **types** | repositories, entities, typeorm          |
-| `services/`     | `utils/`, `constants/`, `@acenz/shared`, repository **types** only      | express, typeorm, entities (as values)   |
-| `repositories/` | `db/entities/`, typeorm, `utils/`, `constants/`                         | express, controllers, services           |
+| `services/`     | `repositories/`, other `services/`, `utils/`, `constants/`, `config/`, `@acenz/shared` | express, typeorm, entities (as values)   |
+| `repositories/` | `db/`, `db/entities/`, typeorm, `utils/`, `constants/`                  | express, controllers, services           |
 | `db/entities/`  | typeorm                                                                 | everything else in `src/`                |
 | `utils/`        | `constants/` and nothing else from `src/`                               | services, repositories, entities, config |
 | `constants/`    | nothing                                                                 | everything                               |
 
 Two rules carry most of the weight:
 
-- **A service must stay runnable without a database.** It takes `findUserByEmail`-style
-  functions, never a `DataSource` or a repository object. That is what lets
-  `services/*.test.ts` run with plain fakes and no Postgres.
-- **A controller must stay runnable without a database.** `createApp` takes its dependencies as
-  arguments, so route tests use `supertest` against fake services.
+- **Every layer file exports a ready-to-use instance, and the layer above imports it.**
+  `export const authService = { login, register }`; the controller does
+  `import { authService } from "../services/auth.service"`. There is no wiring step: a new
+  service is a new file and an import.
+- **Importing a module never connects to the database.** `db/data-source.ts` builds the one
+  `DataSource` unconnected; every repository function calls `await ensureInitialized()` before
+  querying. That keeps startup independent of the DB and keeps tests off Postgres.
+
+Tests replace a dependency by mocking its module: `vi.mock("../repositories/user.repository")`
+in a service test, `vi.mock("../services/auth.service")` in a route test (then `createApp()` +
+`supertest`). `vitest.config.ts` sets a fake `env`, so no test reads the real `.env`.
 
 ### `utils/` - pure functions
 
@@ -93,23 +99,26 @@ never leave the API.
 
 - One suffix per layer: `auth.routes.ts`, `auth.controller.ts`, `auth.service.ts`,
   `user.repository.ts`, `require-auth.middleware.ts`. Entities are PascalCase: `User.ts`.
-- Every layer file exports a `create*` factory that takes its dependencies and returns the
-  handler, router or function. No module-level singletons, no top-level `new DataSource()`.
+- Every layer file exports one instance named after the file: `authService`, `userRepository`,
+  `authController`, `authRouter`. Keep the functions module-private and export the object.
+- `db/data-source.ts` exports exactly one `DataSource` (`dataSource`, no default export): the
+  TypeORM CLI rejects a file that exports two.
 - Tests sit next to their source as `<file>.test.ts` (vitest matches `src/**/*.test.ts`).
-  Services get unit tests with fakes; routes get `supertest` tests with fake services.
+  Services get unit tests with their repositories mocked; routes get `supertest` tests with their
+  services mocked.
 
 ### Adding an endpoint
 
 1. **Contract** - DTO and Zod schema in `packages/shared/src/<feature>/`, exported from its
    `index.ts`. Both sides parse with the same schema.
 2. **Schema** - entity in `db/entities/` plus a migration, if a new table is involved.
-3. **Repository** - a named query function in `repositories/<name>.repository.ts`, exported
-   with its own type (`export type FindX = ...`).
-4. **Service** - business rules in `services/<feature>.service.ts`, taking that type as a dep.
+3. **Repository** - a query function in `repositories/<name>.repository.ts`, added to the
+   exported `xRepository` object. It starts with `await ensureInitialized()`.
+4. **Service** - business rules in `services/<feature>.service.ts`, importing the repository.
 5. **Controller** - validate, call the service, map the result, in
    `controllers/<feature>.controller.ts`.
 6. **Route** - path, middleware and controller in `routes/<feature>.routes.ts`.
-7. **Wire** - mount the router in `app.ts`; build the real dependencies in `index.ts`.
+7. **Mount** - add the router to `app.ts`. Nothing else to wire.
 8. **Test** - a service unit test and a route `supertest` test, at minimum.
 
 ### Why this shape, and what it is not
@@ -120,8 +129,8 @@ tree is then the architecture diagram, and because the root `CLAUDE.md` already 
 
 Deliberate non-goals:
 
-- **No DI container.** Factories are hand-wired in `index.ts`. If that wiring grows past about
-  40 lines, it moves to a single `src/composition.ts` - not to a library.
+- **No DI container and no factories.** Modules import the instances they need; `vi.mock`
+  replaces them in tests.
 - **No generic validation middleware for endpoints with typed errors.** Auth's Zod issue
   messages _are_ `AuthErrorCode`s, so the controller parses and maps them. A generic
   `validateBody(schema)` middleware may be added for endpoints that only ever need a plain 400.
@@ -134,16 +143,11 @@ Deliberate non-goals:
 ### Status
 
 The login chain (`auth.routes.ts` → `auth.controller.ts` → `auth.service.ts` →
-`user.repository.ts`) follows this architecture and is the pattern to copy. Three older pieces do
-not, and are not to be copied:
+`user.repository.ts`) and the health chain (`health.routes.ts` → `health.controller.ts` →
+`health.service.ts` → `health.repository.ts`) follow this architecture; copy either.
 
-- `db/check-db.ts` runs `dataSource.query("SELECT 1")` outside `repositories/`, and imports its
-  `DbCheck` type from `routes/health.ts` (a lower layer importing a higher one).
-- `routes/health.ts` holds its handler inline instead of delegating to a controller.
-- There is no `middlewares/` folder yet: `createTokenVerifier` in `services/token.service.ts` is
-  written and tested but wired to no route.
-
-Fix these when the health endpoint or the first protected route is next touched.
+There is no `middlewares/` folder yet: `tokenService.verify` in `services/token.service.ts` is
+written and tested but wired to no route. Add it with the first protected route.
 
 ## First-time setup
 

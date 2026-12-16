@@ -16,6 +16,7 @@ describe("auth error codes", () => {
       "AUTH_PASSWORD_REQUIRED",
       "AUTH_PHONE_INVALID",
       "AUTH_PHONE_REQUIRED",
+      "AUTH_RESET_LIMIT_EXCEEDED",
     ]);
   });
 
@@ -33,6 +34,7 @@ describe("auth error codes", () => {
       AUTH_CONFIRM_PASSWORD_REQUIRED: 400,
       AUTH_PASSWORD_MISMATCH: 400,
       AUTH_EMAIL_EXISTS: 409,
+      AUTH_RESET_LIMIT_EXCEEDED: 429,
     });
   });
 });
@@ -44,17 +46,31 @@ describe("LoginRequestSchema", () => {
   };
 
   it("accepts a valid body and trims only the email", () => {
-    expect(LoginRequestSchema.parse({ email: "  a@x.com ", password: " P " })).toEqual({ email: "a@x.com", password: " P " });
+    expect(LoginRequestSchema.parse({ email: "  a@x.com ", password: " P " })).toEqual({
+      email: "a@x.com",
+      password: " P ",
+    });
   });
 
-  it.each([undefined, null, "x", [], {}, { password: "P" }, { email: "   ", password: "P" }, { email: 5, password: "P" }])(
-    "reports AUTH_EMAIL_REQUIRED for %j",
-    (body) => expect(codeOf(body)).toBe("AUTH_EMAIL_REQUIRED"),
+  it.each([
+    undefined,
+    null,
+    "x",
+    [],
+    {},
+    { password: "P" },
+    { email: "   ", password: "P" },
+    { email: 5, password: "P" },
+  ])("reports AUTH_EMAIL_REQUIRED for %j", (body) =>
+    expect(codeOf(body)).toBe("AUTH_EMAIL_REQUIRED"),
   );
 
-  it.each([{ email: "a@x.com" }, { email: "a@x.com", password: "" }, { email: "a@x.com", password: 1 }])(
-    "reports AUTH_PASSWORD_REQUIRED for %j",
-    (body) => expect(codeOf(body)).toBe("AUTH_PASSWORD_REQUIRED"),
+  it.each([
+    { email: "a@x.com" },
+    { email: "a@x.com", password: "" },
+    { email: "a@x.com", password: 1 },
+  ])("reports AUTH_PASSWORD_REQUIRED for %j", (body) =>
+    expect(codeOf(body)).toBe("AUTH_PASSWORD_REQUIRED"),
   );
 
   it("reports the email first when both are bad", () => {

@@ -1,7 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { createAuthService } from "./auth.service";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "./auth.service";
 import { DUMMY_HASH } from "../constants/auth.constants";
-import type { CreateUserResult, LoginUser } from "../repositories/user.repository";
+import { userRepository, type CreateUserResult, type LoginUser } from "../repositories/user.repository";
+import { tokenService } from "./token.service";
+import { hashPassword, verifyPassword } from "../utils/password";
+
+vi.mock("../repositories/user.repository");
+vi.mock("./token.service");
+vi.mock("../utils/password");
+
+beforeEach(() => vi.resetAllMocks());
 
 const user = (over: Partial<LoginUser> = {}): LoginUser => ({
   id: "1",
@@ -12,16 +20,16 @@ const user = (over: Partial<LoginUser> = {}): LoginUser => ({
 });
 
 function setup(found: LoginUser | null, created: CreateUserResult = { ok: true, user: user({ id: "7" }) }) {
-  const findUserByEmail = vi.fn(async (_email: string) => found);
-  const verifyPassword = vi.fn(async (plain: string, stored: unknown) => stored === "good-hash" && plain === "P");
-  const issueToken = vi.fn((_user: LoginUser) => "placeholder-token");
-  const hashPassword = vi.fn(async (_plain: string) => "hashed");
-  const createUser = vi.fn(async (_input: unknown) => created);
-  const { login, register } = createAuthService({ findUserByEmail, verifyPassword, issueToken, hashPassword, createUser });
-  return { login, register, findUserByEmail, verifyPassword, issueToken, hashPassword, createUser };
+  const findUserByEmail = vi.mocked(userRepository.findByEmail).mockResolvedValue(found);
+  const verify = vi.mocked(verifyPassword).mockImplementation(async (plain, stored) => stored === "good-hash" && plain === "P");
+  const issueToken = vi.mocked(tokenService.issue).mockReturnValue("placeholder-token");
+  const hash = vi.mocked(hashPassword).mockResolvedValue("hashed");
+  const createUser = vi.mocked(userRepository.create).mockResolvedValue(created);
+  const { login, register } = authService;
+  return { login, register, findUserByEmail, verifyPassword: verify, issueToken, hashPassword: hash, createUser };
 }
 
-describe("createAuthService", () => {
+describe("authService", () => {
   it("returns a token for the right password", async () => {
     const { login } = setup(user());
     await expect(login("a@x.com", "P")).resolves.toEqual({ ok: true, token: "placeholder-token" });

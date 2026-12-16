@@ -1,17 +1,14 @@
 import express, { type ErrorRequestHandler } from "express";
-import { createAuthController } from "./controllers/auth.controller";
-import type { AuthService } from "./services/auth.service";
-import { createAuthRouter } from "./routes/auth.routes";
-import { createHealthRouter, type DbCheck } from "./routes/health";
+import { authRouter } from "./routes/auth.routes";
+import { healthRouter } from "./routes/health.routes";
 
-export type { DbCheck };
-
-export function createApp(deps: { checkDb: DbCheck; authService: AuthService }): express.Express {
+/** A fresh app on each call (tests build their own); routers and their dependencies are module instances. */
+export function createApp(): express.Express {
   const app = express();
   // Before the global JSON parser: the auth router parses its own body and maps errors to login codes.
-  app.use("/api/auth", createAuthRouter(createAuthController(deps.authService)));
+  app.use("/api/auth", authRouter);
   app.use(express.json());
-  app.use("/api", createHealthRouter(deps.checkDb));
+  app.use("/api", healthRouter);
 
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     console.error(err);
